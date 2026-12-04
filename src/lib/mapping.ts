@@ -50,8 +50,14 @@ export function importRows(mapping: LedMapping): MappingRowValues[] {
 export function generateMatrix(ranges: [number, number, number?][]): Matrix {
   const height = ranges.length;
   let width = 0;
+  let requiredPixels = 0;
   for (const [start, end, offset = 0] of ranges) {
     width = Math.max(width, Math.abs(end - start) + 1 + Math.abs(offset) * 2);
+    requiredPixels = Math.max(requiredPixels, start + 1, end + 1);
+  }
+  if (height > 0 && width * height < requiredPixels) {
+    // Keep WLED's unmapped trailing pixels from overwriting mapped LEDs; pad both sides equally.
+    width += 2 * Math.ceil((requiredPixels / height - width) / 2);
   }
   const map = Array.from({length: height}, () => Array<number>(width).fill(-1));
   ranges.forEach(([start, end, offset = 0], row) => {
