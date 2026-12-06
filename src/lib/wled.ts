@@ -8,7 +8,7 @@ async function request(ip: string, path: string, options?: RequestInit): Promise
 }
 
 export async function fetchMapping(ip: string) {
-  const response = await request(ip, '/edit?edit=%2Fledmap.json');
+  const response = await request(ip, '/ledmap.json', {cache: 'no-store'});
   const data: unknown = await response.json();
   return isLedMapping(data) ? data : null;
 }
@@ -16,7 +16,7 @@ export async function fetchMapping(ip: string) {
 export async function uploadMapping(ip: string, mapping: string) {
   const body = new FormData();
   body.append('data', new Blob([mapping], {type: 'text/json'}), '/ledmap.json');
-  await request(ip, '/edit', {method: 'POST', body});
+  await request(ip, '/upload', {method: 'POST', body});
 }
 
 export async function configureMatrix(ip: string, width: number, height: number) {
