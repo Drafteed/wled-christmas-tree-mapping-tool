@@ -6,15 +6,7 @@ import {MappingResult} from './components/MappingResult';
 import {Preparations} from './components/Preparations';
 import {useWledConnection} from './hooks/useWledConnection';
 import {createRow, generateMapping, importRows, serializeMapping} from './lib/mapping';
-import {
-  configureMatrix,
-  fetchMapping,
-  highlightCentersCommand,
-  highlightCommand,
-  rebootDevice,
-  testCommand,
-  uploadMapping,
-} from './lib/wled';
+import {centerRanges, configureMatrix, fetchLedOutputs, fetchMapping, rebootDevice, uploadMapping} from './lib/wled';
 
 async function notify(action: () => Promise<void>, success: string, failure: string) {
   try {
@@ -28,7 +20,8 @@ async function notify(action: () => Promise<void>, success: string, failure: str
 export function App() {
   const [ip, setIp] = useState('wled-37fdb1.local');
   const [importing, setImporting] = useState(false);
-  const [imported, setImported] = useState<{count: number; maxLed: number; width: number; height: number} | null>(null);
+  const [imported, setImported] = useState<{width: number; height: number} | null>(null);
+  const [leds, setLeds] = useState({count: 0, length: 0});
   const [selectedLed, setSelectedLed] = useState(0);
   const [selectedLedEnd, setSelectedLedEnd] = useState<number>();
   const [rows, setRows] = useState(() => Array.from({length: 3}, createRow));
@@ -38,6 +31,15 @@ export function App() {
 
   async function start() {
     setImporting(true);
+    try {
+      setLeds(await fetchLedOutputs(ip));
+    } catch {
+      setImporting(false);
+      alert('Failed reading LED output configuration from WLED');
+      return;
+    }
+    setSelectedLed(0);
+    setSelectedLedEnd(undefined);
     try {
       const existing = await fetchMapping(ip);
       if (existing) {
@@ -51,8 +53,6 @@ export function App() {
       setImported(
         existing
           ? {
-              count: new Set(existing.map.filter((led) => led >= 0)).size,
-              maxLed: existing.map.reduce((max, led) => Math.max(max, led), -1),
               width: existing.width,
               height: existing.height,
             }
@@ -83,7 +83,7 @@ export function App() {
   function highlightLED(start: number, end?: number) {
     setSelectedLed(start);
     setSelectedLedEnd(end);
-    device.send(highlightCommand(device.count, start, end));
+    device.highlight(leds.length, [[start, end ?? start]]);
   }
 
   return (
@@ -115,7 +115,7 @@ export function App() {
       )}
       {device.connected && (
         <section id="section_info" className="my-2.5 rounded-xl bg-purple-700 p-5 text-white">
-          👌 Connected. LED count: {imported?.count ?? device.count}.
+          👌 Connected. LED count: {leds.count}.
           {imported &&
             ` Mapping imported: ${imported.width} × ${imported.height} (${imported.width * imported.height} cells).`}
         </section>
@@ -124,12 +124,12 @@ export function App() {
         <MappingEditor
           rows={rows}
           setRows={setRows}
-          count={imported ? imported.maxLed + 1 : device.count}
+          count={leds.length}
           connected={device.connected}
           selectedLed={selectedLed}
           selectedLedEnd={selectedLedEnd}
           highlightLED={highlightLED}
-          highlightCenterLEDs={() => device.send(highlightCentersCommand(device.count, rows))}
+          highlightCenterLEDs={() => device.highlight(leds.length, centerRanges(rows))}
           generateMapping={generate}
         />
       )}
@@ -149,7 +149,7 @@ export function App() {
             )
           }
           reboot={() => notify(() => rebootDevice(ip), 'Please wait ~10 seconds...', 'Failed reboot WLED')}
-          testWLED={() => device.send(testCommand())}
+          testWLED={device.test}
         />
       )}
     </>

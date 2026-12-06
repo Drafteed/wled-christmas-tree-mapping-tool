@@ -1,22 +1,26 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {highlightCommand, type LedRange, testCommand, type WledSegment} from '../lib/wled';
 
 const RECONNECT_DELAY = 1000;
 
 export function useWledConnection() {
   const socketRef = useRef<WebSocket | null>(null);
   const disposeRef = useRef<() => void>(() => {});
+  const layoutRef = useRef<{segments: WledSegment[]; matrix?: {w: number; h: number}}>({segments: []});
+  const previewRef = useRef<{segments: WledSegment[]; count: number} | null>(null);
   const [status, setStatus] = useState({
     connecting: false,
     connected: false,
     error: false,
   });
-  const [count, setCount] = useState(0);
   const [started, setStarted] = useState(false);
 
   useEffect(() => () => disposeRef.current(), []);
 
   const connect = useCallback((ip: string) => {
     disposeRef.current();
+    layoutRef.current = {segments: []};
+    previewRef.current = null;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let socket: WebSocket | null = null;
@@ -55,7 +59,14 @@ export function useWledConnection() {
           if (!isCurrent()) return;
           try {
             const data = JSON.parse(event.data);
-            if (Number.isInteger(data?.info?.leds?.count)) setCount(data.info.leds.count);
+            if (data?.info?.leds) {
+              const matrix = data.info.leds.matrix;
+              if (matrix?.w !== layoutRef.current.matrix?.w || matrix?.h !== layoutRef.current.matrix?.h) {
+                previewRef.current = null;
+              }
+              layoutRef.current.matrix = matrix;
+            }
+            if (Array.isArray(data?.state?.seg)) layoutRef.current.segments = data.state.seg;
             setStarted(true);
           } catch {
             // Ignore non-JSON messages; WLED can also stream binary live-view frames.
@@ -89,5 +100,23 @@ export function useWledConnection() {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command));
   }, []);
 
-  return {...status, count, started, connect, send};
+  const highlight = useCallback(
+    (length: number, ranges: LedRange[]) => {
+      if (socketRef.current?.readyState !== WebSocket.OPEN || !layoutRef.current.segments.length) return;
+      const {segments, matrix} = layoutRef.current;
+      const command = highlightCommand(length, ranges, segments, matrix);
+      previewRef.current ??= {segments, count: 0};
+      previewRef.current.count = Math.max(previewRef.current.count, command.seg.length);
+      send(command);
+    },
+    [send],
+  );
+
+  const test = useCallback(() => {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) return;
+    send(testCommand(previewRef.current?.segments, previewRef.current?.count));
+    previewRef.current = null;
+  }, [send]);
+
+  return {...status, started, connect, highlight, test};
 }
