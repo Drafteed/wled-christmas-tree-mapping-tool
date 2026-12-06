@@ -28,7 +28,7 @@ async function notify(action: () => Promise<void>, success: string, failure: str
 export function App() {
   const [ip, setIp] = useState('wled-37fdb1.local');
   const [importing, setImporting] = useState(false);
-  const [imported, setImported] = useState(false);
+  const [imported, setImported] = useState<{count: number; width: number; height: number} | null>(null);
   const [selectedLed, setSelectedLed] = useState(0);
   const [selectedLedEnd, setSelectedLedEnd] = useState<number>();
   const [rows, setRows] = useState(() => Array.from({length: 3}, createRow));
@@ -48,10 +48,18 @@ export function App() {
           height: existing.height,
         }));
       }
-      setImported(Boolean(existing));
+      setImported(
+        existing
+          ? {
+              count: new Set(existing.map.filter((led) => led >= 0)).size,
+              width: existing.width,
+              height: existing.height,
+            }
+          : null,
+      );
     } catch {
       // A missing ledmap is expected during the first setup.
-      setImported(false);
+      setImported(null);
     } finally {
       device.connect(ip);
       setImporting(false);
@@ -106,7 +114,9 @@ export function App() {
       )}
       {device.connected && (
         <section id="section_info" className="my-2.5 rounded-xl bg-purple-700 p-5 text-white">
-          👌 Connected. LED count: {device.count}.{imported && ' Mapping imported.'}
+          👌 Connected. LED count: {imported?.count ?? device.count}.
+          {imported &&
+            ` Mapping imported: ${imported.width} × ${imported.height} (${imported.width * imported.height} cells).`}
         </section>
       )}
       {device.started && (
