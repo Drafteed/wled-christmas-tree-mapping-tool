@@ -28,7 +28,7 @@ async function notify(action: () => Promise<void>, success: string, failure: str
 export function App() {
   const [ip, setIp] = useState('wled-37fdb1.local');
   const [importing, setImporting] = useState(false);
-  const [imported, setImported] = useState<{count: number; width: number; height: number} | null>(null);
+  const [imported, setImported] = useState<{count: number; maxLed: number; width: number; height: number} | null>(null);
   const [selectedLed, setSelectedLed] = useState(0);
   const [selectedLedEnd, setSelectedLedEnd] = useState<number>();
   const [rows, setRows] = useState(() => Array.from({length: 3}, createRow));
@@ -52,6 +52,7 @@ export function App() {
         existing
           ? {
               count: new Set(existing.map.filter((led) => led >= 0)).size,
+              maxLed: existing.map.reduce((max, led) => Math.max(max, led), -1),
               width: existing.width,
               height: existing.height,
             }
@@ -123,7 +124,7 @@ export function App() {
         <MappingEditor
           rows={rows}
           setRows={setRows}
-          count={device.count}
+          count={imported ? imported.maxLed + 1 : device.count}
           connected={device.connected}
           selectedLed={selectedLed}
           selectedLedEnd={selectedLedEnd}
